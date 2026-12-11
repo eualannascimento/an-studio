@@ -1,0 +1,33 @@
+import { useEffect, useState } from 'react'
+import BrandSettings from './features/BrandSettings'
+import MusicCard from './features/MusicCard'
+import PhotoEditor from './features/PhotoEditor'
+import VideoEditor from './features/VideoEditor'
+import { loadBrand, saveBrand } from './lib/brand'
+
+const TABS = [['photo', 'Foto'], ['video', 'Vídeo'], ['music', 'Música'], ['brand', 'Marca']] as const
+type Tab = (typeof TABS)[number][0]
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>('photo')
+  const [brand, setBrand] = useState(loadBrand)
+  const [msg, setMsg] = useState('')
+  useEffect(() => saveBrand(brand), [brand])
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 4200); return () => clearTimeout(t) }, [msg])
+
+  return (
+    <div className="app" style={{ ['--accent' as string]: brand.accent }}>
+      <header className="top">
+        <div className="logo"><b>AN</b> Studio</div>
+        <nav className="main-nav">{TABS.map(([k, l]) => <button key={k} aria-current={tab === k} onClick={() => setTab(k)}>{l}</button>)}</nav>
+      </header>
+      <main>
+        <div hidden={tab !== 'photo'}><PhotoEditor brand={brand} toast={setMsg} /></div>
+        <div hidden={tab !== 'video'}><VideoEditor brand={brand} toast={setMsg} /></div>
+        <div hidden={tab !== 'music'}><MusicCard brand={brand} toast={setMsg} /></div>
+        {tab === 'brand' && <BrandSettings brand={brand} onChange={setBrand} />}
+      </main>
+      {msg && <div className="toast" role="status" onClick={() => setMsg('')}>{msg}</div>}
+    </div>
+  )
+}
