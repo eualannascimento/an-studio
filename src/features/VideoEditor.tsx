@@ -35,7 +35,26 @@ export default function VideoEditor({ brand, toast }: { brand: Brand; toast: (m:
 
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
 
-  const open = (f: File) => { setFile(f); setUrl(URL.createObjectURL(f)); setTrack(null) }
+  const [thumbs, setThumbs] = useState<string[]>([])
+  const open = (f: File) => {
+    setFile(f); setUrl(URL.createObjectURL(f)); setTrack(null); setThumbs([])
+    if (f.size > 250_000_000) toast('Arquivo pesado (> 250 MB): no iPhone pode faltar memória. Corte um trecho curto antes de exportar.')
+  }
+
+  /** Filmstrip: 10 quadros para guiar o corte */
+  const buildThumbs = async (src: string, d: number) => {
+    const v = document.createElement('video'); v.src = src; v.muted = true; v.playsInline = true; v.preload = 'auto'
+    await new Promise(r => { v.onloadeddata = r; v.onerror = r })
+    const c = document.createElement('canvas'); c.height = 64; c.width = Math.round(64 * (v.videoWidth / v.videoHeight || 1))
+    const out: string[] = []
+    for (let i = 0; i < 10; i++) {
+      v.currentTime = (d * (i + 0.5)) / 10
+      await new Promise(r => { v.onseeked = r; setTimeout(r, 1500) })
+      c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
+      out.push(c.toDataURL('image/jpeg', 0.6))
+    }
+    setThumbs(out)
+  }
 
   const outSize = () => {
     if (frame === 'original') return { w: dim.w - (dim.w % 2), h: dim.h - (dim.h % 2) }
@@ -147,7 +166,7 @@ export default function VideoEditor({ brand, toast }: { brand: Brand; toast: (m:
           <video ref={vid} src={url} playsInline controls muted={mute}
             style={{ filter: look === 'pb' || look === 'noir' ? 'grayscale(1) contrast(1.2)' : look === 'vivid' ? 'saturate(1.3)' : look === 'film' ? 'saturate(.8) sepia(.15)' : 'none', objectFit: frame === 'original' ? 'contain' : 'cover' }}
             onError={() => toast('Este navegador não reproduz esse vídeo (HEVC/HDR do iPhone no Chrome). Tente no Safari ou exporte em “Mais compatível”.')}
-            onLoadedMetadata={e => { const v = e.currentTarget; setDur(v.duration); setA(0); setB(Math.min(v.duration, 60)); setDim({ w: v.videoWidth, h: v.videoHeight }) }}
+            onLoadedMetadata={e => { const v = e.currentTarget; setDur(v.duration); setA(0); setB(Math.min(v.duration, 60)); setDim({ w: v.videoWidth, h: v.videoHeight }); buildThumbs(url, v.duration); if (v.duration > 180) toast('Vídeo longo: para redes sociais e para o iPhone, prefira cortar até 60 s.') }}
             onTimeUpdate={e => { const v = e.currentTarget; if (v.currentTime >= b) { v.pause(); v.currentTime = a } }} />
         </div>
         {prog !== null && <div className="busy"><span className="spinner" />{msg} {Math.round(prog * 100)}%<small>Na primeira vez o motor de vídeo é baixado (~30 MB).</small></div>}
@@ -156,6 +175,11 @@ export default function VideoEditor({ brand, toast }: { brand: Brand; toast: (m:
       <aside className="tools">
         <div className="panel">
           <h3>Corte</h3>
+          {thumbs.length > 0 && <div className="strip" aria-hidden="true">
+            {thumbs.map((t, i) => <img key={i} src={t} alt="" />)}
+            <i style={{ left: 0, width: `${(a / dur) * 100}%` }} />
+            <i style={{ left: `${(b / dur) * 100}%`, right: 0 }} />
+          </div>}
           <Slider label="Início" min={0} max={dur} step={0.05} value={a} fmt={t} onChange={v => { setA(Math.min(v, b - 0.2)); if (vid.current) vid.current.currentTime = v }} />
           <Slider label="Fim" min={0} max={dur} step={0.05} value={b} fmt={t} onChange={v => { setB(Math.max(v, a + 0.2)); if (vid.current) vid.current.currentTime = v }} />
           <p className="hint">Duração: {t(b - a)}</p>

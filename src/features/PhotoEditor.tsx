@@ -8,17 +8,17 @@ type Bg = 'keep' | 'transparent' | 'color' | 'blur'
 type Text = { value: string; pos: 'top' | 'center' | 'bottom'; style: 'clean' | 'tag' | 'outline'; size: number; color: 'light' | 'dark' | 'accent' }
 const newText = (): Text => ({ value: '', pos: 'bottom', style: 'clean', size: 6, color: 'light' })
 
-type Edit = { bg: Bg; fmt: FormatId; zoom: number; pan: { x: number; y: number }; rot: number; flip: boolean; look: string; adj: Adjust; mark: boolean; texts: Text[] }
+type Edit = { bg: Bg; fmt: FormatId; zoom: number; pan: { x: number; y: number }; rot: number; tilt: number; flip: boolean; look: string; adj: Adjust; mark: boolean; texts: Text[] }
 const LOOK_KEY = 'an-studio-look'
 const savedLook = () => { try { return localStorage.getItem(LOOK_KEY) || 'an' } catch { return 'an' } }
 
 export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m: string) => void }) {
   const fresh = (): Edit => {
     const l = LOOKS.find(x => x.id === savedLook()) ?? LOOKS[1]
-    return { bg: 'keep', fmt: 'feed45', zoom: 1, pan: { x: 0, y: 0 }, rot: 0, flip: false, look: l.id, adj: { ...NEUTRAL, ...l.a }, mark: brand.watermark, texts: [newText()] }
+    return { bg: 'keep', fmt: 'feed45', zoom: 1, pan: { x: 0, y: 0 }, rot: 0, tilt: 0, flip: false, look: l.id, adj: { ...NEUTRAL, ...l.a }, mark: brand.watermark, texts: [newText()] }
   }
   const h = useHistory<Edit>(fresh())
-  const { bg, fmt, zoom, pan, rot, flip, look, adj, mark, texts } = h.state
+  const { bg, fmt, zoom, pan, rot, tilt, flip, look, adj, mark, texts } = h.state
   const [ti, setTi] = useState(0)
   const text = texts[Math.min(ti, texts.length - 1)] ?? newText()
   const setText = (t: Text, commit = true) => set({ texts: texts.map((x, i) => (i === Math.min(ti, texts.length - 1) ? t : x)) }, commit)
@@ -43,7 +43,7 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
       e.preventDefault(); if (e.shiftKey) h.redo(); else h.undo()
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
-  }, [h.undo, h.redo])
+  }, [h.undo, h.redo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const size = (i: HTMLImageElement) => {
     const f = FORMATS.find(x => x.id === fmt)!
@@ -61,12 +61,14 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
     const ctx = c.getContext('2d', { willReadFrequently: true })!
     const W = c.width, H = c.height
     ctx.clearRect(0, 0, W, H)
+    const tr = (Math.abs(tilt) * Math.PI) / 180
+    const cover = Math.cos(tr) + Math.sin(tr) * Math.max(W / H, H / W)
     const place = (src: CanvasImageSource, sw: number, sh: number) => {
       const iw = rot % 180 ? sh : sw, ih = rot % 180 ? sw : sh
-      const k = Math.max(W / iw, H / ih) * zoom
+      const k = Math.max(W / iw, H / ih) * zoom * cover
       ctx.save()
       ctx.translate(W / 2 + pan.x * W, H / 2 + pan.y * H)
-      ctx.rotate((rot * Math.PI) / 180)
+      ctx.rotate(((rot + tilt) * Math.PI) / 180)
       if (flip) ctx.scale(-1, 1)
       ctx.drawImage(src, (-sw * k) / 2, (-sh * k) / 2, sw * k, sh * k)
       ctx.restore()
@@ -87,8 +89,8 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
       const prev = ctx
       const draw = (src: CanvasImageSource, sw: number, sh: number) => {
         const iw = rot % 180 ? sh : sw, ih = rot % 180 ? sw : sh
-        const k = Math.max(W / iw, H / ih) * zoom
-        tc.save(); tc.translate(W / 2 + pan.x * W, H / 2 + pan.y * H); tc.rotate((rot * Math.PI) / 180)
+        const k = Math.max(W / iw, H / ih) * zoom * cover
+        tc.save(); tc.translate(W / 2 + pan.x * W, H / 2 + pan.y * H); tc.rotate(((rot + tilt) * Math.PI) / 180)
         if (flip) tc.scale(-1, 1)
         tc.drawImage(src, (-sw * k) / 2, (-sh * k) / 2, sw * k, sh * k); tc.restore()
       }
@@ -182,6 +184,7 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
           {panel === 'crop' && <>
             <div className="chips">{FORMATS.map(f => <button key={f.id} className="chip" aria-pressed={fmt === f.id} onClick={() => set({ fmt: f.id, pan: { x: 0, y: 0 } })}>{f.label}</button>)}</div>
             <Slider label="Zoom" min={1} max={4} step={0.01} value={zoom} onChange={v => set({ zoom: v }, false)} fmt={v => `${v.toFixed(2)}×`} />
+            <Slider label="Endireitar" min={-15} max={15} step={0.1} value={tilt} onChange={v => set({ tilt: v }, false)} fmt={v => `${v.toFixed(1)}°`} />
             <div className="row">
               <button className="btn" onClick={() => set({ rot: (rot + 90) % 360 })}>Girar 90°</button>
               <button className="btn" onClick={() => set({ flip: !flip })}>Espelhar</button>

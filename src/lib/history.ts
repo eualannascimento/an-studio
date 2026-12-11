@@ -6,8 +6,8 @@ export function useHistory<T>(initial: T) {
   const past = useRef<T[]>([])
   const future = useRef<T[]>([])
   const live = useRef(false)
-  const [, render] = useState(0)
-  const show = (v: T) => { cur.current = v; render(n => n + 1) }
+  const [snap, setSnap] = useState({ state: initial, canUndo: false, canRedo: false })
+  const show = (v: T) => { cur.current = v; setSnap({ state: v, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }) }
 
   const set = useCallback((next: T | ((s: T) => T), commit = true) => {
     const v = typeof next === 'function' ? (next as (s: T) => T)(cur.current) : next
@@ -25,5 +25,5 @@ export function useHistory<T>(initial: T) {
     past.current.push(cur.current); live.current = false; show(f)
   }, [])
   const reset = useCallback((v: T) => { past.current = []; future.current = []; live.current = false; show(v) }, [])
-  return { state: cur.current, set, end, undo, redo, reset, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }
+  return { ...snap, set, end, undo, redo, reset }
 }

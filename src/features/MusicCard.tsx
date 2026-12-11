@@ -16,6 +16,7 @@ export default function MusicCard({ brand, toast }: { brand: Brand; toast: (m: s
   const [layout, setLayout] = useState<Layout>('lyrics')
   const [size, setSize] = useState<Size>('story')
   const [mark, setMark] = useState(brand.watermark)
+  const [blurBg, setBlurBg] = useState(false)
   const [busy, setBusy] = useState(false)
   const view = useRef<HTMLCanvasElement>(null)
 
@@ -53,13 +54,13 @@ export default function MusicCard({ brand, toast }: { brand: Brand; toast: (m: s
   useEffect(() => {
     const c = view.current
     if (!c || !track) return
-    draw(c, { track, cover: coverImg, lines: [...picked].sort((x, y) => x - y).map(i => track.lyrics[i]), layout, size, brand, mark, scale: 0.5 })
+    draw(c, { track, cover: coverImg, lines: [...picked].sort((x, y) => x - y).map(i => track.lyrics[i]), layout, size, brand, mark, blurBg, scale: 0.5 })
   })
 
   const save = async () => {
     if (!track) return
     const c = document.createElement('canvas')
-    draw(c, { track, cover: coverImg, lines: [...picked].sort((x, y) => x - y).map(i => track.lyrics[i]), layout, size, brand, mark, scale: 1 })
+    draw(c, { track, cover: coverImg, lines: [...picked].sort((x, y) => x - y).map(i => track.lyrics[i]), layout, size, brand, mark, blurBg, scale: 1 })
     try { await shareOrDownload(await canvasToBlob(c, 'image/png'), `an-musica-${Date.now()}.png`) }
     catch { toast('A capa bloqueou a exportação. Envie a capa manualmente.') }
   }
@@ -96,6 +97,7 @@ export default function MusicCard({ brand, toast }: { brand: Brand; toast: (m: s
                 {!track.lyrics.length && <p className="hint">Letra não encontrada. Use o modo Capa.</p>}
               </div>
             </>}
+            {layout === 'lyrics' && coverImg && <Toggle label="Fundo com capa desfocada" checked={blurBg} onChange={setBlurBg} />}
             <Toggle label={`Assinatura ${brand.handle}`} checked={mark} onChange={setMark} />
           </>}
         </div>
@@ -105,7 +107,7 @@ export default function MusicCard({ brand, toast }: { brand: Brand; toast: (m: s
   )
 }
 
-type DrawOpts = { track: Track; cover: HTMLImageElement | null; lines: string[]; layout: Layout; size: Size; brand: Brand; mark: boolean; scale: number }
+type DrawOpts = { track: Track; cover: HTMLImageElement | null; lines: string[]; layout: Layout; size: Size; brand: Brand; mark: boolean; blurBg: boolean; scale: number }
 
 function dominant(img: HTMLImageElement) {
   try {
@@ -128,7 +130,7 @@ function draw(c: HTMLCanvasElement, o: DrawOpts) {
   const bgColor = o.cover ? dominant(o.cover) : o.brand.ink
 
   // background
-  if (o.cover && o.layout === 'cover') {
+  if (o.cover && (o.layout === 'cover' || o.blurBg)) {
     const s = Math.max(W, H)
     ctx.drawImage(o.cover, (W - s) / 2, (H - s) / 2, s, s)
     softBlur(ctx, W, H, 60 * u)

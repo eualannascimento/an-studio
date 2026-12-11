@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Brand } from '../lib/brand'
-import { canvasToBlob, drawWatermark, loadImage, shareOrDownload, softBlur, wrap } from '../lib/image'
+import { canvasToBlob, drawWatermark, loadImage, shareMany, shareOrDownload, softBlur, wrap } from '../lib/image'
 import { Field, Segmented, Slider, Toggle } from '../ui'
 
 type Mode = 'carousel' | 'quote' | 'collage'
@@ -104,7 +104,11 @@ function Carousel({ brand, toast, switcher }: P) {
     for (let i = 0; i < n; i++) { slide(t, i, s); ctx.drawImage(t, i * (sw * s + gap), 0) }
   }
   const save = async () => {
-    try { for (let i = 0; i < n; i++) { const c = document.createElement('canvas'); slide(c, i, 1); await shareOrDownload(await canvasToBlob(c, 'image/jpeg', 0.93), `an-carrossel-${i + 1}.jpg`) } }
+    try {
+      const items = []
+      for (let i = 0; i < n; i++) { const c = document.createElement('canvas'); slide(c, i, 1); items.push({ blob: await canvasToBlob(c, 'image/jpeg', 0.93), name: `an-carrossel-${i + 1}.jpg` }) }
+      await shareMany(items)
+    }
     catch (e) { toast((e as Error).message) }
   }
 

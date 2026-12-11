@@ -169,7 +169,17 @@ const getDl = () => {
 }
 setTimeout(getDl, 0)
 
-export async function shareOrDownload(blob: Blob, filename: string) {
+/** Vários arquivos numa única folha de compartilhamento (iOS: "Salvar N imagens" no Fotos) */
+export async function shareMany(items: { blob: Blob; name: string }[]) {
+  const files = items.map(i => new File([i.blob], i.name, { type: i.blob.type }))
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
+  if (!(await getDl()) && nav.canShare?.({ files })) {
+    try { await nav.share({ files }); return } catch (e) { if ((e as Error).name === 'AbortError') return }
+  }
+  for (const i of items) await shareOrDownload(i.blob, i.name, false)
+}
+
+export async function shareOrDownload(blob: Blob, filename: string, useShare = true) {
   // Dentro do Claude (artefato): salvar abre a folha de compartilhamento no app iOS
   const dl = await getDl()
   if (dl) {
@@ -178,7 +188,7 @@ export async function shareOrDownload(blob: Blob, filename: string) {
   }
   const file = new File([blob], filename, { type: blob.type })
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
-  if (nav.canShare?.({ files: [file] })) {
+  if (useShare && nav.canShare?.({ files: [file] })) {
     try { await nav.share({ files: [file] }); return } catch (e) { if ((e as Error).name === 'AbortError') return }
   }
   const a = document.createElement('a')
