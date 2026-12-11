@@ -143,7 +143,22 @@ function silhouette(src: HTMLCanvasElement, color: string) {
 }
 
 /** Share sheet first (AirDrop, Fotos, WhatsApp no iOS); download as fallback */
+type Dl = { save: (r: { filename: string; data: Blob }) => Promise<unknown> } | null
+let dlP: Promise<Dl> | null = null
+const getDl = () => {
+  const c = (window as unknown as { claude?: { use: (n: string) => Promise<Dl> } }).claude
+  if (!c) return Promise.resolve(null)
+  return (dlP ??= c.use('downloads').catch(() => null))
+}
+setTimeout(getDl, 0)
+
 export async function shareOrDownload(blob: Blob, filename: string) {
+  // Dentro do Claude (artefato): salvar abre a folha de compartilhamento no app iOS
+  const dl = await getDl()
+  if (dl) {
+    try { await dl.save({ filename, data: blob }); return }
+    catch (e) { const c = (e as { code?: string }).code; if (c === 'declined') return; if (c !== 'unavailable' && c !== 'not_granted') throw new Error('Não foi possível salvar: ' + ((e as Error).message || c)) }
+  }
   const file = new File([blob], filename, { type: blob.type })
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
   if (nav.canShare?.({ files: [file] })) {

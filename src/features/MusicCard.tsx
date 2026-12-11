@@ -35,7 +35,14 @@ export default function MusicCard({ brand, toast }: { brand: Brand; toast: (m: s
         setResults(r)
         if (!r.length) toast('Nada encontrado. Tente “música artista”.')
       }
-    } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
+    } catch { setManual(true); toast('Busca online indisponível aqui. Preencha à mão abaixo.') } finally { setBusy(false) }
+  }
+
+  const [manual, setManual] = useState(false)
+  const [m, setM] = useState({ title: '', artist: '', lyrics: '' })
+  const applyManual = () => {
+    setTrack({ title: m.title, artist: m.artist, cover: '', lyrics: m.lyrics.split('\n').map(l => l.trim()).filter(Boolean) })
+    setPicked([])
   }
 
   const pick = async (r: Omit<Track, 'cover'>, cover?: string) => {
@@ -69,6 +76,13 @@ export default function MusicCard({ brand, toast }: { brand: Brand; toast: (m: s
             <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="Link do Spotify ou “música artista”" />
             <button className="btn primary" disabled={busy}>{busy ? '…' : 'Buscar'}</button>
           </form>
+          <button className="btn ghost" onClick={() => setManual(v => !v)}>{manual ? 'Fechar preenchimento manual' : 'Preencher à mão'}</button>
+          {manual && <>
+            <input className="input" placeholder="Música" value={m.title} onChange={e => setM({ ...m, title: e.target.value })} />
+            <input className="input" placeholder="Artista" value={m.artist} onChange={e => setM({ ...m, artist: e.target.value })} />
+            <textarea rows={4} placeholder="Cole a letra (uma linha por verso)" value={m.lyrics} onChange={e => setM({ ...m, lyrics: e.target.value })} />
+            <button className="btn" onClick={applyManual} disabled={!m.title}>Usar</button>
+          </>}
           {results.length > 0 && <div className="list">{results.map((r, i) =>
             <button key={i} className={`item ${track?.title === r.title && track.artist === r.artist ? 'on' : ''}`} onClick={() => pick(r)}><b>{r.title}</b><span>{r.artist}</span></button>)}</div>}
 

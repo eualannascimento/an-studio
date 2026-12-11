@@ -10,7 +10,7 @@ export function getFFmpeg(onLog?: (m: string) => void) {
   loading ??= (async () => {
     const ff = new FFmpeg()
     if (onLog) ff.on('log', ({ message }) => onLog(message))
-    const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm'
+    const base = new URL('ffmpeg', document.baseURI).href.replace(/\/$/, '')
     await ff.load({
       coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'),
       wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm'),

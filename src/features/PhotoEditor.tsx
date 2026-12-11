@@ -110,11 +110,14 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
 
   const removeBg = async () => {
     if (!img) return
-    setBusy('Removendo fundo… (1ª vez baixa o modelo, ~40 MB)')
+    if (import.meta.env.VITE_ARTIFACT === '1') { toast('Remover fundo está na versão completa (Vercel).'); return }
+    setBusy('Removendo fundo… (1ª vez carrega o modelo, ~45 MB)')
     try {
-      const { removeBackground } = await import('@imgly/background-removal')
+      const mod = import.meta.env.VITE_ARTIFACT === '1' ? null : await import('@imgly/background-removal')
+      if (!mod) return
+      const { removeBackground } = mod
       const src = await canvasToBlob(toCanvas(img), 'image/png')
-      const out = await removeBackground(src, { output: { format: 'image/png' } })
+      const out = await removeBackground(src, { publicPath: new URL('imgly/', document.baseURI).href, model: 'isnet_quint8', device: 'cpu', output: { format: 'image/png' } })
       setCutout(await loadImage(out)); setBg('transparent'); setMark(false)
     } catch (e) { toast('Não consegui remover o fundo: ' + (e as Error).message) } finally { setBusy('') }
   }
