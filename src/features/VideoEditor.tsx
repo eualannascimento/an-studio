@@ -120,6 +120,7 @@ export default function VideoEditor({ brand, toast }: { brand: Brand; toast: (m:
         <div className="vframe" style={{ aspectRatio: `${w} / ${h}` }}>
           <video ref={vid} src={url} playsInline controls muted={mute}
             style={{ filter: look === 'pb' || look === 'noir' ? 'grayscale(1) contrast(1.2)' : look === 'vivid' ? 'saturate(1.3)' : look === 'film' ? 'saturate(.8) sepia(.15)' : 'none', objectFit: frame === 'original' ? 'contain' : 'cover' }}
+            onError={() => toast('Este navegador não reproduz esse vídeo (HEVC/HDR do iPhone no Chrome). Tente no Safari ou exporte em “Mais compatível”.')}
             onLoadedMetadata={e => { const v = e.currentTarget; setDur(v.duration); setA(0); setB(Math.min(v.duration, 60)); setDim({ w: v.videoWidth, h: v.videoHeight }) }}
             onTimeUpdate={e => { const v = e.currentTarget; if (v.currentTime >= b) { v.pause(); v.currentTime = a } }} />
         </div>

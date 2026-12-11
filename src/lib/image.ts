@@ -28,8 +28,9 @@ export const LOOKS: { id: string; label: string; a: Partial<Adjust> }[] = [
 export const loadImage = (src: string | Blob) => new Promise<HTMLImageElement>((res, rej) => {
   const img = new Image()
   img.crossOrigin = 'anonymous'
+  img.decoding = 'async'
   img.onload = () => res(img)
-  img.onerror = rej
+  img.onerror = () => rej(new Error(typeof src !== 'string' && /hei[cf]/i.test(src.type) ? 'Este navegador não abre HEIC. No iPhone use o Safari, ou exporte como JPEG.' : 'Não consegui abrir esta imagem.'))
   img.src = typeof src === 'string' ? src : URL.createObjectURL(src)
 })
 
@@ -53,7 +54,7 @@ export function applyAdjust(ctx: CanvasRenderingContext2D, w: number, h: number,
       else { r = l + (r - l) * s; gg = l + (gg - l) * s; bb = l + (bb - l) * s }
       if (a.sepia) { const t = l; r = t * 1.07 + 20; gg = t * 0.92 + 8; bb = t * 0.72 }
       r += wr; bb += wb
-      if (g) { const n = (Math.random() - 0.5) * g; r += n; gg += n; bb += n }
+      if (g) { const h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) >>> 0; const n = ((h % 1024) / 1024 - 0.5) * g; r += n; gg += n; bb += n }
       p[i] = r; p[i + 1] = gg; p[i + 2] = bb
     }
     ctx.putImageData(d, 0, 0)
@@ -167,4 +168,17 @@ export async function shareOrDownload(blob: Blob, filename: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob); a.download = filename; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+}
+
+export function wrap(ctx: CanvasRenderingContext2D, s: string, max: number) {
+  const out: string[] = []
+  for (const para of s.split('\n')) {
+    let line = ''
+    for (const w of para.split(' ')) {
+      const t = line ? `${line} ${w}` : w
+      if (ctx.measureText(t).width > max && line) { out.push(line); line = w } else line = t
+    }
+    out.push(line)
+  }
+  return out
 }

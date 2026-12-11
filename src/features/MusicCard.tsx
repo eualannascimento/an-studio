@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Brand } from '../lib/brand'
-import { canvasToBlob, drawWatermark, loadImage, shareOrDownload, softBlur } from '../lib/image'
+import { canvasToBlob, drawWatermark, loadImage, shareOrDownload, softBlur, wrap } from '../lib/image'
 import { fromSpotifyLink, searchCover, searchLyrics, type Track } from '../lib/music'
 import { Field, Segmented, Toggle } from '../ui'
-import { wrap } from './PhotoEditor'
 
 type Layout = 'cover' | 'lyrics'
 type Size = 'story' | 'square'

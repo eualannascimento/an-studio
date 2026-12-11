@@ -1,32 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
 import { FORMATS, type Brand, type FormatId } from '../lib/brand'
-import { LOOKS, NEUTRAL, applyAdjust, canvasToBlob, drawWatermark, loadImage, shareOrDownload, toAppleSticker, toWhatsAppSticker, type Adjust } from '../lib/image'
+import { LOOKS, NEUTRAL, applyAdjust, wrap, canvasToBlob, drawWatermark, loadImage, shareOrDownload, toAppleSticker, toWhatsAppSticker, type Adjust } from '../lib/image'
+import { useHistory } from '../lib/history'
 import { DropZone, Field, Segmented, Slider, Toggle } from '../ui'
 
 type Bg = 'keep' | 'transparent' | 'color' | 'blur'
 type Text = { value: string; pos: 'top' | 'center' | 'bottom'; style: 'clean' | 'tag' }
 
+type Edit = { bg: Bg; fmt: FormatId; zoom: number; pan: { x: number; y: number }; rot: number; flip: boolean; look: string; adj: Adjust; mark: boolean; text: Text }
+const LOOK_KEY = 'an-studio-look'
+const savedLook = () => { try { return localStorage.getItem(LOOK_KEY) || 'an' } catch { return 'an' } }
+
 export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m: string) => void }) {
+  const fresh = (): Edit => {
+    const l = LOOKS.find(x => x.id === savedLook()) ?? LOOKS[1]
+    return { bg: 'keep', fmt: 'feed45', zoom: 1, pan: { x: 0, y: 0 }, rot: 0, flip: false, look: l.id, adj: { ...NEUTRAL, ...l.a }, mark: brand.watermark, text: { value: '', pos: 'bottom', style: 'clean' } }
+  }
+  const h = useHistory<Edit>(fresh())
+  const { bg, fmt, zoom, pan, rot, flip, look, adj, mark, text } = h.state
+  const set = (patch: Partial<Edit>, commit = true) => h.set(s => ({ ...s, ...patch }), commit)
+  const setAdj = (a: Adjust, commit = false) => set({ adj: a }, commit)
   const [img, setImg] = useState<HTMLImageElement | null>(null)
   const [cutout, setCutout] = useState<HTMLImageElement | null>(null)
-  const [bg, setBg] = useState<Bg>('keep')
-  const [fmt, setFmt] = useState<FormatId>('feed45')
-  const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
-  const [rot, setRot] = useState(0)
-  const [flip, setFlip] = useState(false)
-  const [look, setLook] = useState('an')
-  const [adj, setAdj] = useState<Adjust>({ ...NEUTRAL, ...LOOKS[1].a })
-  const [mark, setMark] = useState(brand.watermark)
-  const [text, setText] = useState<Text>({ value: '', pos: 'bottom', style: 'clean' })
+  const [compare, setCompare] = useState(false)
   const [busy, setBusy] = useState('')
   const [panel, setPanel] = useState<'crop' | 'look' | 'adjust' | 'bg' | 'text'>('crop')
   const view = useRef<HTMLCanvasElement>(null)
-  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
+  const ptrs = useRef(new Map<number, { x: number; y: number }>())
+  const gesture = useRef<{ x: number; y: number; px: number; py: number; d: number; z: number } | null>(null)
 
   const open = async (f: File) => {
-    setImg(await loadImage(f)); setCutout(null); setBg('keep'); setZoom(1); setPan({ x: 0, y: 0 }); setRot(0); setFlip(false)
+    try { setImg(await loadImage(f)); setCutout(null); h.reset(fresh()) } catch (e) { toast((e as Error).message) }
   }
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || (e.target as HTMLElement).matches('input[type=text],textarea')) return
+      e.preventDefault(); if (e.shiftKey) h.redo(); else h.undo()
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [h.undo, h.redo])
 
   const size = (i: HTMLImageElement) => {
     const f = FORMATS.find(x => x.id === fmt)!
@@ -62,7 +75,7 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
     }
     if (subject === img || bg === 'transparent') {
       place(subject, subject.naturalWidth, subject.naturalHeight)
-      applyAdjust(ctx, W, H, { ...adj, blur: adj.blur * scale })
+      if (!compare) applyAdjust(ctx, W, H, { ...adj, blur: adj.blur * scale })
     } else {
       // filters only on subject layer so backgrounds stay consistent
       const t = document.createElement('canvas'); t.width = W; t.height = H
@@ -80,6 +93,7 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
       prev.drawImage(t, 0, 0)
       if (adj.vignette) applyAdjust(ctx, W, H, { ...NEUTRAL, vignette: adj.vignette })
     }
+    if (compare) return
     if (text.value.trim()) drawText(ctx, W, H, text, brand)
     if (mark) drawWatermark(ctx, W, H, brand)
   }
@@ -89,7 +103,7 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
       const c = view.current
       if (!c || !img) return
       const { w, h } = size(img)
-      render(c, Math.min(1, 900 / Math.max(w, h)))
+      render(c, Math.min(1, (gesture.current ? 520 : 1000) / Math.max(w, h)))
     })
     return () => cancelAnimationFrame(id)
   })
@@ -118,17 +132,24 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
       const { removeBackground } = mod
       const src = await canvasToBlob(toCanvas(img), 'image/png')
       const out = await removeBackground(src, { publicPath: new URL('imgly/', document.baseURI).href, model: 'isnet_quint8', device: 'cpu', output: { format: 'image/png' } })
-      setCutout(await loadImage(out)); setBg('transparent'); setMark(false)
+      setCutout(await loadImage(out)); set({ bg: 'transparent', mark: false })
     } catch (e) { toast('Não consegui remover o fundo: ' + (e as Error).message) } finally { setBusy('') }
   }
 
-  const onDown = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y } }
+  const dist = () => { const [a, b] = [...ptrs.current.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0 }
+  const center = () => { const v = [...ptrs.current.values()]; return { x: v.reduce((s, p) => s + p.x, 0) / v.length, y: v.reduce((s, p) => s + p.y, 0) / v.length } }
+  const startGesture = () => { const c = center(); gesture.current = { x: c.x, y: c.y, px: pan.x, py: pan.y, d: dist(), z: zoom } }
+  const onDown = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture(e.pointerId); ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); startGesture() }
   const onMove = (e: React.PointerEvent) => {
-    const d = drag.current, c = view.current
-    if (!d || !c) return
-    const r = c.getBoundingClientRect()
-    setPan({ x: d.px + (e.clientX - d.x) / r.width, y: d.py + (e.clientY - d.y) / r.height })
+    if (!ptrs.current.has(e.pointerId)) return
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const g = gesture.current, c = view.current
+    if (!g || !c) return
+    const r = c.getBoundingClientRect(), m = center()
+    const z = g.d && ptrs.current.size > 1 ? Math.min(4, Math.max(1, g.z * (dist() / g.d))) : zoom
+    set({ pan: { x: g.px + (m.x - g.x) / r.width, y: g.py + (m.y - g.y) / r.height }, zoom: z }, false)
   }
+  const onUp = (e: React.PointerEvent) => { ptrs.current.delete(e.pointerId); if (ptrs.current.size) startGesture(); else { gesture.current = null; h.end() } }
 
   if (!img) return <DropZone accept="image/*" label="Escolha uma foto" hint="Do rolo da câmera, do Fotos ou arraste aqui. Nada sai do seu aparelho." onFile={open} />
 
@@ -136,12 +157,18 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
     <div className="editor">
       <div className="stage">
         <canvas ref={view} className={`canvas ${bg === 'transparent' && cutout ? 'checker' : ''}`}
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => (drag.current = null)}
-          onWheel={e => setZoom(z => Math.min(4, Math.max(1, z - e.deltaY * 0.001)))} />
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+          onWheel={e => set({ zoom: Math.min(4, Math.max(1, zoom - e.deltaY * 0.001)) }, false)}
+          role="img" aria-label="Prévia da foto. Arraste para enquadrar, pinça para zoom." />
+        <div className="stage-bar">
+          <button className="icon" onClick={h.undo} disabled={!h.canUndo} aria-label="Desfazer" title="Desfazer (⌘Z)">↶</button>
+          <button className="icon" onClick={h.redo} disabled={!h.canRedo} aria-label="Refazer" title="Refazer (⇧⌘Z)">↷</button>
+          <button className="icon wide" aria-pressed={compare} onPointerDown={() => setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)} onKeyDown={e => e.key === ' ' && setCompare(true)} onKeyUp={() => setCompare(false)}>Segure: antes</button>
+        </div>
         {busy && <div className="busy"><span className="spinner" />{busy}</div>}
       </div>
 
-      <aside className="tools">
+      <aside className="tools" onPointerUp={h.end} onKeyUp={h.end}>
         <nav className="tabs" role="tablist">
           {([['crop', 'Corte'], ['look', 'Estilos'], ['adjust', 'Ajustes'], ['bg', 'Fundo'], ['text', 'Texto']] as const).map(([k, l]) =>
             <button key={k} role="tab" aria-selected={panel === k} onClick={() => setPanel(k)}>{l}</button>)}
@@ -149,18 +176,18 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
 
         <div className="panel">
           {panel === 'crop' && <>
-            <div className="chips">{FORMATS.map(f => <button key={f.id} className="chip" aria-pressed={fmt === f.id} onClick={() => { setFmt(f.id); setPan({ x: 0, y: 0 }) }}>{f.label}</button>)}</div>
-            <Slider label="Zoom" min={1} max={4} step={0.01} value={zoom} onChange={setZoom} fmt={v => `${v.toFixed(2)}×`} />
+            <div className="chips">{FORMATS.map(f => <button key={f.id} className="chip" aria-pressed={fmt === f.id} onClick={() => set({ fmt: f.id, pan: { x: 0, y: 0 } })}>{f.label}</button>)}</div>
+            <Slider label="Zoom" min={1} max={4} step={0.01} value={zoom} onChange={v => set({ zoom: v }, false)} fmt={v => `${v.toFixed(2)}×`} />
             <div className="row">
-              <button className="btn" onClick={() => setRot(r => (r + 90) % 360)}>Girar 90°</button>
-              <button className="btn" onClick={() => setFlip(f => !f)}>Espelhar</button>
-              <button className="btn ghost" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }) }}>Centralizar</button>
+              <button className="btn" onClick={() => set({ rot: (rot + 90) % 360 })}>Girar 90°</button>
+              <button className="btn" onClick={() => set({ flip: !flip })}>Espelhar</button>
+              <button className="btn ghost" onClick={() => set({ zoom: 1, pan: { x: 0, y: 0 } })}>Centralizar</button>
             </div>
             <p className="hint">Arraste a imagem para enquadrar.</p>
           </>}
 
           {panel === 'look' && <div className="looks">
-            {LOOKS.map(l => <button key={l.id} className="chip" aria-pressed={look === l.id} onClick={() => { setLook(l.id); setAdj(a => ({ ...NEUTRAL, blur: a.blur, ...l.a })) }}>{l.label}</button>)}
+            {LOOKS.map(l => <button key={l.id} className="chip" aria-pressed={look === l.id} onClick={() => { set({ look: l.id, adj: { ...NEUTRAL, blur: adj.blur, ...l.a } }); try { localStorage.setItem(LOOK_KEY, l.id) } catch { /* sem storage */ } }}>{l.label}</button>)}
           </div>}
 
           {panel === 'adjust' && <>
@@ -172,23 +199,23 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
             <Slider label="Vinheta" min={0} max={100} value={adj.vignette} onChange={v => setAdj({ ...adj, vignette: v })} />
             <Slider label="Desfoque" min={0} max={40} value={adj.blur} onChange={v => setAdj({ ...adj, blur: v })} />
             <div className="row">
-              <Toggle label="Preto e branco" checked={adj.mono} onChange={v => setAdj({ ...adj, mono: v })} />
-              <button className="btn ghost" onClick={() => { setAdj(NEUTRAL); setLook('none') }}>Zerar</button>
+              <Toggle label="Preto e branco" checked={adj.mono} onChange={v => setAdj({ ...adj, mono: v }, true)} />
+              <button className="btn ghost" onClick={() => set({ adj: NEUTRAL, look: 'none' })}>Zerar</button>
             </div>
           </>}
 
           {panel === 'bg' && <>
             {!cutout
               ? <button className="btn primary wide" onClick={removeBg} disabled={!!busy}>Remover fundo</button>
-              : <Segmented value={bg} onChange={setBg} options={[['transparent', 'Sem fundo'], ['color', 'Cor da marca'], ['blur', 'Retrato (desfoque)'], ['keep', 'Original']]} />}
+              : <Segmented value={bg} onChange={v => set({ bg: v })} options={[['transparent', 'Sem fundo'], ['color', 'Cor da marca'], ['blur', 'Retrato (desfoque)'], ['keep', 'Original']]} />}
             <p className="hint">Roda no seu aparelho com IA. Ideal para figurinhas e fotos de perfil.</p>
           </>}
 
           {panel === 'text' && <>
-            <Field label="Legenda na imagem"><textarea rows={2} value={text.value} placeholder="Escreva algo curto" onChange={e => setText({ ...text, value: e.target.value })} /></Field>
-            <Segmented value={text.pos} onChange={pos => setText({ ...text, pos })} options={[['top', 'Topo'], ['center', 'Centro'], ['bottom', 'Base']]} />
-            <Segmented value={text.style} onChange={style => setText({ ...text, style })} options={[['clean', 'Limpo'], ['tag', 'Etiqueta']]} />
-            <Toggle label={`Assinatura ${brand.handle}`} checked={mark} onChange={setMark} />
+            <Field label="Legenda na imagem"><textarea rows={2} value={text.value} placeholder="Escreva algo curto" onChange={e => set({ text: { ...text, value: e.target.value } }, false)} onBlur={h.end} /></Field>
+            <Segmented value={text.pos} onChange={pos => set({ text: { ...text, pos } })} options={[['top', 'Topo'], ['center', 'Centro'], ['bottom', 'Base']]} />
+            <Segmented value={text.style} onChange={style => set({ text: { ...text, style } })} options={[['clean', 'Limpo'], ['tag', 'Etiqueta']]} />
+            <Toggle label={`Assinatura ${brand.handle}`} checked={mark} onChange={v => set({ mark: v })} />
           </>}
         </div>
 
@@ -228,17 +255,4 @@ function drawText(ctx: CanvasRenderingContext2D, W: number, H: number, t: Text, 
     ctx.fillText(l, W / 2, y)
   })
   ctx.restore()
-}
-
-export function wrap(ctx: CanvasRenderingContext2D, s: string, max: number) {
-  const out: string[] = []
-  for (const para of s.split('\n')) {
-    let line = ''
-    for (const w of para.split(' ')) {
-      const t = line ? `${line} ${w}` : w
-      if (ctx.measureText(t).width > max && line) { out.push(line); line = w } else line = t
-    }
-    out.push(line)
-  }
-  return out
 }
