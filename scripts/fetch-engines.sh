@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p public/ffmpeg public/imgly
 cp node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.* public/ffmpeg/
-V=$(node -p "require('@imgly/background-removal/package.json').version")
+V=$(node -p "JSON.parse(require('fs').readFileSync('node_modules/@imgly/background-removal/package.json','utf8')).version")
 BASE="https://staticimgly.com/@imgly/background-removal-data/$V/dist"
 curl -sfL "$BASE/resources.json" -o /tmp/imgly-resources.json
 node -e '
