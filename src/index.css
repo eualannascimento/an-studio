@@ -102,6 +102,8 @@ input[type="file"] { font-size: 13px; color: var(--muted); }
 .brand-preview { border-radius: 16px; padding: 28px; display: grid; gap: 2px; border: 1px solid var(--line); }
 .brand-preview strong { font-size: 24px; letter-spacing: -.02em; }
 .brand-preview small { opacity: .7; }
+.logo-thumb { height: 40px; max-width: 120px; object-fit: contain; background: repeating-conic-gradient(#2a2a2e 0 25%, #1c1c1f 0 50%) 0 0 / 12px 12px; border-radius: 6px; padding: 4px; }
+select.input { appearance: none; }
 .colors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 input[type="color"] { width: 100%; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: none; padding: 2px; }
 
@@ -130,6 +132,6 @@ input, textarea { font-size: 16px; }
   .panel { overflow: visible; }
   .export { position: sticky; bottom: 0; background: var(--surface); }
   .export { gap: 6px; padding-top: 10px; }
-  .export .btn:not(.primary) { flex: 1 1 0; padding: 8px 4px; font-size: 12px; line-height: 1.2; }
+  .export .btn:not(.primary) { flex: 1 1 22%; padding: 8px 4px; font-size: 12px; line-height: 1.2; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 0s !important; } }

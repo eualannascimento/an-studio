@@ -16,11 +16,20 @@ npm install
 npm run dev
 ```
 
-## Publicar no Vercel (privado)
+## Motores (vídeo e remoção de fundo)
 ```bash
-npx vercel --prod
+./scripts/fetch-engines.sh
 ```
-Em Project → Settings → Deployment Protection, ative **Vercel Authentication** para deixar só você com acesso.
+
+## Publicação
+- **GitHub Pages**: automático a cada push na `main` (`.github/workflows/pages.yml`).
+- **Artefato no Claude**: `VITE_ARTIFACT=1 npx vite build --outDir dist-art` (sem vídeo e sem remover fundo).
+- **Vercel (privado)**: `npx vercel --prod` + Deployment Protection.
+
+## Testes
+```bash
+npm test
+```
 
 ## Limites conhecidos
 - Safari não gera WebP pelo canvas: a figurinha estática sai em PNG 512×512 (a animada, via ffmpeg, sai em WebP).

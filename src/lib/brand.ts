@@ -7,7 +7,12 @@ export type Brand = {
   font: string
   watermark: boolean
   watermarkPos: 'br' | 'bl' | 'tr' | 'tl'
+  /** PNG data URL, até 320px */
+  logo: string
+  markType: 'handle' | 'logo'
 }
+
+const DEFAULT_FONT = '-apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif'
 
 export const DEFAULT_BRAND: Brand = {
   name: 'Alan Nascimento',
@@ -15,16 +20,26 @@ export const DEFAULT_BRAND: Brand = {
   ink: '#0E0E0F',
   paper: '#F2EFE8',
   accent: '#FF5A1F',
-  font: '-apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif',
+  font: DEFAULT_FONT,
   watermark: true,
   watermarkPos: 'br',
+  logo: '',
+  markType: 'handle',
 }
+
+export const FONTS = [
+  { id: 'sf', label: 'SF (sistema)', css: DEFAULT_FONT },
+  { id: 'serif', label: 'New York (serifa)', css: 'ui-serif, "New York", Georgia, serif' },
+  { id: 'rounded', label: 'SF Rounded', css: 'ui-rounded, "SF Pro Rounded", -apple-system, sans-serif' },
+  { id: 'avenir', label: 'Avenir Next', css: '"Avenir Next", Avenir, "Helvetica Neue", sans-serif' },
+  { id: 'futura', label: 'Futura', css: 'Futura, "Trebuchet MS", sans-serif' },
+] as const
 
 const KEY = 'an-studio-brand'
 export const loadBrand = (): Brand => {
   try { return { ...DEFAULT_BRAND, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return DEFAULT_BRAND }
 }
-export const saveBrand = (b: Brand) => localStorage.setItem(KEY, JSON.stringify(b))
+export const saveBrand = (b: Brand) => { try { localStorage.setItem(KEY, JSON.stringify(b)) } catch { /* sem storage */ } }
 
 /** Formatos das principais redes */
 export const FORMATS = [

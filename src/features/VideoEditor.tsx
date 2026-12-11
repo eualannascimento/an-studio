@@ -110,6 +110,32 @@ export default function VideoEditor({ brand, toast }: { brand: Brand; toast: (m:
     return { blob, name: `an-${Date.now()}.mp3` }
   })
 
+  const toBoomerang = () => exec('Gerando boomerang…', async () => {
+    if (!file) throw new Error('Sem vídeo')
+    const len = Math.min(b - a, 3)
+    const blob = await run(file, i => ['-ss', a.toFixed(2), '-t', len.toFixed(2), '-i', i, '-filter_complex', `[0:v]${vfChain('fps=30,scale=720:-2')},split[x][y];[y]reverse[r];[x][r]concat=n=2:v=1,loop=2:size=180[out]`, '-map', '[out]', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'out.mp4'], 'out.mp4', 'video/mp4', setProg)
+    return { blob, name: `an-boomerang-${Date.now()}.mp4` }
+  })
+
+  const toWhatsApp = () => exec('Comprimindo para WhatsApp…', async () => {
+    if (!file) throw new Error('Sem vídeo')
+    const blob = await run(file, i => [...ss(), '-i', i, '-vf', vfChain("scale='min(720,iw)':-2"), ...(mute ? ['-an'] : ['-c:a', 'aac', '-b:a', '96k', ...atempo]), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-maxrate', '1500k', '-bufsize', '3000k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'out.mp4'], 'out.mp4', 'video/mp4', setProg)
+    if (blob.size > 16_000_000) toast('Passou de 16 MB: encurte o trecho para enviar no WhatsApp.')
+    return { blob, name: `an-whatsapp-${Date.now()}.mp4` }
+  })
+
+  /** Quadro atual como imagem: ótimo para capa de Reels/YouTube. Não precisa do ffmpeg. */
+  const grabFrame = async () => {
+    const v = vid.current
+    if (!v || !v.videoWidth) return
+    const { w, h } = outSize()
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - h) / 2, w, h, 0, 0, w, h)
+    if (mark) drawWatermark(ctx, w, h, brand)
+    try { await shareOrDownload(await canvasToBlob(c, 'image/jpeg', 0.94), `an-capa-${Date.now()}.jpg`) } catch (e) { toast((e as Error).message) }
+  }
+
   if (!file) return <DropZone accept="video/*" label="Escolha um vídeo" hint="MP4 ou MOV do iPhone. Tudo é processado no seu aparelho; vídeos curtos (até ~2 min) rodam melhor." onFile={open} />
 
   const { w, h } = dim.w ? outSize() : { w: 9, h: 16 }
@@ -156,7 +182,10 @@ export default function VideoEditor({ brand, toast }: { brand: Brand; toast: (m:
           <button className="btn primary" onClick={toMp4} disabled={prog !== null}>Salvar vídeo</button>
           <button className="btn" onClick={toGif} disabled={prog !== null}>GIF</button>
           <button className="btn" onClick={toSticker} disabled={prog !== null}>Figurinha</button>
-          <button className="btn" onClick={toMp3} disabled={prog !== null}>Extrair MP3</button>
+          <button className="btn" onClick={toMp3} disabled={prog !== null}>MP3</button>
+          <button className="btn" onClick={toBoomerang} disabled={prog !== null}>Boomerang</button>
+          <button className="btn" onClick={toWhatsApp} disabled={prog !== null}>WhatsApp leve</button>
+          <button className="btn" onClick={grabFrame} disabled={prog !== null}>Capa (quadro atual)</button>
           <button className="btn ghost" onClick={() => setFile(null)}>Trocar</button>
         </div>
       </aside>

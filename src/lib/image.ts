@@ -80,7 +80,23 @@ export function softBlur(ctx: CanvasRenderingContext2D, w: number, h: number, px
   ctx.drawImage(t, 0, 0, w, h); ctx.restore()
 }
 
+const logoCache = new Map<string, HTMLImageElement>()
+/** Pré-carrega o logo; drawWatermark usa o que já estiver pronto */
+export function preloadLogo(src: string) {
+  if (!src || logoCache.has(src)) return Promise.resolve()
+  return loadImage(src).then(i => { logoCache.set(src, i) }).catch(() => {})
+}
+
 export function drawWatermark(ctx: CanvasRenderingContext2D, w: number, h: number, brand: Brand) {
+  const logo = brand.markType === 'logo' ? logoCache.get(brand.logo) : undefined
+  if (logo) {
+    const lh = Math.round(Math.min(w, h) * 0.07), lw = (logo.naturalWidth / logo.naturalHeight) * lh
+    const pad = Math.round(Math.min(w, h) * 0.04)
+    const x = brand.watermarkPos.endsWith('r') ? w - pad - lw : pad
+    const y = brand.watermarkPos.startsWith('b') ? h - pad - lh : pad
+    ctx.save(); ctx.globalAlpha = 0.92; ctx.drawImage(logo, x, y, lw, lh); ctx.restore()
+    return
+  }
   const size = Math.round(Math.min(w, h) * 0.028)
   const pad = Math.round(size * 1.6)
   ctx.save()

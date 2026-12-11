@@ -5,19 +5,23 @@ import { useHistory } from '../lib/history'
 import { DropZone, Field, Segmented, Slider, Toggle } from '../ui'
 
 type Bg = 'keep' | 'transparent' | 'color' | 'blur'
-type Text = { value: string; pos: 'top' | 'center' | 'bottom'; style: 'clean' | 'tag' }
+type Text = { value: string; pos: 'top' | 'center' | 'bottom'; style: 'clean' | 'tag' | 'outline'; size: number; color: 'light' | 'dark' | 'accent' }
+const newText = (): Text => ({ value: '', pos: 'bottom', style: 'clean', size: 6, color: 'light' })
 
-type Edit = { bg: Bg; fmt: FormatId; zoom: number; pan: { x: number; y: number }; rot: number; flip: boolean; look: string; adj: Adjust; mark: boolean; text: Text }
+type Edit = { bg: Bg; fmt: FormatId; zoom: number; pan: { x: number; y: number }; rot: number; flip: boolean; look: string; adj: Adjust; mark: boolean; texts: Text[] }
 const LOOK_KEY = 'an-studio-look'
 const savedLook = () => { try { return localStorage.getItem(LOOK_KEY) || 'an' } catch { return 'an' } }
 
 export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m: string) => void }) {
   const fresh = (): Edit => {
     const l = LOOKS.find(x => x.id === savedLook()) ?? LOOKS[1]
-    return { bg: 'keep', fmt: 'feed45', zoom: 1, pan: { x: 0, y: 0 }, rot: 0, flip: false, look: l.id, adj: { ...NEUTRAL, ...l.a }, mark: brand.watermark, text: { value: '', pos: 'bottom', style: 'clean' } }
+    return { bg: 'keep', fmt: 'feed45', zoom: 1, pan: { x: 0, y: 0 }, rot: 0, flip: false, look: l.id, adj: { ...NEUTRAL, ...l.a }, mark: brand.watermark, texts: [newText()] }
   }
   const h = useHistory<Edit>(fresh())
-  const { bg, fmt, zoom, pan, rot, flip, look, adj, mark, text } = h.state
+  const { bg, fmt, zoom, pan, rot, flip, look, adj, mark, texts } = h.state
+  const [ti, setTi] = useState(0)
+  const text = texts[Math.min(ti, texts.length - 1)] ?? newText()
+  const setText = (t: Text, commit = true) => set({ texts: texts.map((x, i) => (i === Math.min(ti, texts.length - 1) ? t : x)) }, commit)
   const set = (patch: Partial<Edit>, commit = true) => h.set(s => ({ ...s, ...patch }), commit)
   const setAdj = (a: Adjust, commit = false) => set({ adj: a }, commit)
   const [img, setImg] = useState<HTMLImageElement | null>(null)
@@ -94,7 +98,7 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
       if (adj.vignette) applyAdjust(ctx, W, H, { ...NEUTRAL, vignette: adj.vignette })
     }
     if (compare) return
-    if (text.value.trim()) drawText(ctx, W, H, text, brand)
+    for (const t of texts) if (t.value.trim()) drawText(ctx, W, H, t, brand)
     if (mark) drawWatermark(ctx, W, H, brand)
   }
 
@@ -212,9 +216,16 @@ export default function PhotoEditor({ brand, toast }: { brand: Brand; toast: (m:
           </>}
 
           {panel === 'text' && <>
-            <Field label="Legenda na imagem"><textarea rows={2} value={text.value} placeholder="Escreva algo curto" onChange={e => set({ text: { ...text, value: e.target.value } }, false)} onBlur={h.end} /></Field>
-            <Segmented value={text.pos} onChange={pos => set({ text: { ...text, pos } })} options={[['top', 'Topo'], ['center', 'Centro'], ['bottom', 'Base']]} />
-            <Segmented value={text.style} onChange={style => set({ text: { ...text, style } })} options={[['clean', 'Limpo'], ['tag', 'Etiqueta']]} />
+            <div className="chips">
+              {texts.map((t, i) => <button key={i} className="chip" aria-pressed={i === Math.min(ti, texts.length - 1)} onClick={() => setTi(i)}>{t.value.trim().slice(0, 14) || `Texto ${i + 1}`}</button>)}
+              {texts.length < 5 && <button className="chip" onClick={() => { set({ texts: [...texts, { ...newText(), pos: 'center' }] }); setTi(texts.length) }}>+ Texto</button>}
+            </div>
+            <Field label="Texto"><textarea rows={2} value={text.value} placeholder="Escreva algo curto" onChange={e => setText({ ...text, value: e.target.value }, false)} onBlur={h.end} /></Field>
+            <Segmented value={text.pos} onChange={pos => setText({ ...text, pos })} options={[['top', 'Topo'], ['center', 'Centro'], ['bottom', 'Base']]} />
+            <Segmented value={text.style} onChange={style => setText({ ...text, style })} options={[['clean', 'Limpo'], ['tag', 'Etiqueta'], ['outline', 'Contorno']]} />
+            <Segmented value={text.color} onChange={color => setText({ ...text, color })} options={[['light', 'Clara'], ['dark', 'Escura'], ['accent', 'Destaque']]} />
+            <Slider label="Tamanho" min={3} max={12} step={0.5} value={text.size} onChange={v => setText({ ...text, size: v }, false)} />
+            {texts.length > 1 && <button className="btn ghost" onClick={() => { set({ texts: texts.filter((_, i) => i !== Math.min(ti, texts.length - 1)) }); setTi(0) }}>Apagar este texto</button>}
             <Toggle label={`Assinatura ${brand.handle}`} checked={mark} onChange={v => set({ mark: v })} />
           </>}
         </div>
@@ -237,7 +248,8 @@ function toCanvas(img: HTMLImageElement) {
 }
 
 function drawText(ctx: CanvasRenderingContext2D, W: number, H: number, t: Text, b: Brand) {
-  const size = Math.round(Math.min(W, H) * 0.06)
+  const size = Math.round(Math.min(W, H) * (t.size / 100))
+  const fg = t.color === 'dark' ? b.ink : t.color === 'accent' ? b.accent : '#fff'
   ctx.save()
   ctx.font = `700 ${size}px ${b.font}`
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
@@ -249,9 +261,12 @@ function drawText(ctx: CanvasRenderingContext2D, W: number, H: number, t: Text, 
     const y = y0 + i * lh
     if (t.style === 'tag') {
       const w = ctx.measureText(l).width + size * 0.8
-      ctx.fillStyle = b.accent; ctx.fillRect(W / 2 - w / 2, y - lh / 2, w, lh)
-      ctx.fillStyle = '#fff'
-    } else { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = size * 0.3; ctx.fillStyle = '#fff' }
+      ctx.fillStyle = t.color === 'accent' ? b.ink : b.accent; ctx.fillRect(W / 2 - w / 2, y - lh / 2, w, lh)
+      ctx.fillStyle = t.color === 'accent' ? b.accent : t.color === 'dark' ? b.ink : '#fff'
+    } else if (t.style === 'outline') {
+      ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.16; ctx.strokeStyle = t.color === 'dark' ? '#fff' : b.ink
+      ctx.strokeText(l, W / 2, y); ctx.fillStyle = fg
+    } else { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = size * 0.3; ctx.fillStyle = fg }
     ctx.fillText(l, W / 2, y)
   })
   ctx.restore()
